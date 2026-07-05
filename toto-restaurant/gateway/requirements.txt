@@ -1,0 +1,4 @@
+Django>=4.2,<6.0
+django-cors-headers>=4.0
+requests>=2.31
+python-dotenv>=1.0

@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+db.sqlite3
+.env
+venv/
+.venv/
+
+# Node
+node_modules/
+dist/
+
+# C++ build
+backend_crow/build/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

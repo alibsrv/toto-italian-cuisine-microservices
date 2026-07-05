@@ -1,0 +1,82 @@
+# Toto Italian Cuisine — full stack in one file.
+# Run from this folder:  docker compose up --build
+#
+# Design notes that prevent the errors we hit before:
+#  * Service names use HYPHENS (backend-django), never underscores — Django
+#    rejects Host headers with underscores (RFC 1034/1035).
+#  * No fixed container_name — Docker auto-names containers, so leftover
+#    containers can never cause "name already in use" conflicts.
+
+networks:
+  toto_net:
+    driver: bridge
+
+volumes:
+  toto_pgdata:
+
+services:
+  # PostgreSQL — bundled, so nothing to install on the host.
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-toto_restaurant}
+      POSTGRES_USER: ${POSTGRES_USER:-toto_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password123}
+    volumes:
+      - toto_pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks: [toto_net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Backend #1 — Django (Python). Owns all models, talks to PostgreSQL.
+  backend-django:
+    build: { context: ../backend_django }
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-toto_restaurant}
+      POSTGRES_USER: ${POSTGRES_USER:-toto_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password123}
+      DB_HOST: db
+      DB_PORT: 5432
+      CROW_BACKEND_URL: http://backend-crow:9000
+    ports:
+      - "8001:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [toto_net]
+
+  # Backend #2 — C++ (Crow). Delivery route optimisation.
+  backend-crow:
+    build: { context: ../backend_crow }
+    ports:
+      - "9000:9000"
+    networks: [toto_net]
+
+  # Gateway — Django (Python). The only service the browser talks to.
+  gateway:
+    build: { context: ../gateway }
+    environment:
+      BACKEND_DJANGO_URL: http://backend-django:8000
+      CROW_BACKEND_URL: http://backend-crow:9000
+    ports:
+      - "8000:8000"
+    depends_on:
+      - backend-django
+      - backend-crow
+    networks: [toto_net]
+
+  # Frontend — React + TypeScript (Vite).
+  frontend:
+    build: { context: ../frontend }
+    environment:
+      VITE_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - gateway
+    networks: [toto_net]
